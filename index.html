@@ -1,1 +1,127 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>netstat lab</title>
+<meta name="claude:search" content="An interactive netstat lab for beginners learning Linux networking. Students explore options, animate listening ports, connections and routes, build commands and click terminal output to see what it means. Dark terminal style with simulated data.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d1b24;--pan:#132733;--line:#27495a;--tx:#e3eef0;--mu:#94b0ba;--tcp:#4cc9f0;--udp:#f6b44b;--ok:#6fdc8c;--est:#c49bff;--no:#ff7a7a;--m:"IBM Plex Mono",monospace;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+.w{max-width:960px;margin:auto;padding:16px}h1{font:600 2rem var(--m);margin:8px 0}h2{margin:18px 0 6px;font-size:1.35rem}h3{margin:18px 0 6px;font-size:1.05rem}
+p{max-width:75ch;margin:8px 0}.mu{color:var(--mu)}code,pre,.m{font-family:var(--m)}
+nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px}
+button,input{font:600 .9rem var(--m);color:var(--tx);background:var(--pan);border:1px solid var(--line);border-radius:5px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--tx)}:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button.on{background:var(--tx);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.box{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
+.say{border-left:4px solid var(--ok);min-height:5em}
+pre,.term{background:#06121a;border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;font:.82rem/1.7 var(--m)}
+.tr{display:grid;gap:4px;min-width:max-content}.tr button{background:none;border:0;padding:2px 4px;text-align:left;font-weight:400;font-size:.82rem}.tr button:hover{background:var(--line)}
+.hd button{color:var(--mu)}.tr .sel{background:var(--line);outline:1px solid var(--ok)}
+.tcp{color:var(--tcp)!important}.udp{color:var(--udp)!important}.LISTEN{color:var(--ok)!important}.ESTABLISHED{color:var(--est)!important}
+.net{display:flex;align-items:center;gap:8px;margin:10px 0}.node{border:2px solid var(--line);border-radius:8px;padding:10px;text-align:center;font:.78rem var(--m);width:30%;overflow-wrap:anywhere}
+.wire{flex:1;position:relative;border-top:2px dashed var(--line);min-width:50px}
+.dot{position:absolute;top:-8px;left:0;width:14px;height:14px;border-radius:50%;background:var(--c,var(--tcp))}
+.go .dot{animation:go 1.6s linear forwards}.both .dot{animation:go 1.6s ease-in-out infinite alternate}.stop .dot{animation:stop 1.2s forwards}
+@keyframes go{to{left:calc(100% - 14px)}}@keyframes stop{to{left:45%;background:var(--no)}}
+.ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.ports button{text-align:left;border-width:2px}
+.ports i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px;animation:p 1.8s infinite}@keyframes p{50%{opacity:.25}}
+table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid var(--line);padding:6px;vertical-align:top}.scr{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}}
+</style></head><body><div class="w">
+<header><h1>$ netstat lab</h1><p class="mu">Everything here is <b>simulated</b> sample data. This page cannot see your computer’s connections.</p></header>
+<nav id="nav"></nav><main id="main"></main></div>
+<script>
+const $=s=>document.querySelector(s);
+const tabs={overview:"Overview",options:"Options",listening:"Listening ports",active:"Connections",routing:"Routing",builder:"Command builder",explorer:"Output explorer"};
+const opts={t:["Show TCP connections","TCP is connection-based, like a phone call: both sides connect first.","netstat -t"],
+u:["Show UDP connections","UDP is connectionless, like dropping a postcard in a letterbox.","netstat -u"],
+l:["Show only listening ports","Shops with the “Open” sign on, waiting for customers.","netstat -l"],
+n:["Show numeric addresses and ports. Names are not looked up, so it is much faster.","Seeing a phone number instead of the contact name.","netstat -n"],
+p:["Show the process ID (PID) and program name using each connection","Seeing which person in the office is on each phone line. Use sudo to see all programs.","sudo netstat -p"],
+a:["Show all connections (listening and established)","The whole call list: phones waiting and phones in use.","netstat -a"],
+r:["Show the routing table","A signboard telling traffic which road to take.","netstat -r"],
+i:["Show network interface statistics","A traffic counter on each door (eth0 is one network door).","netstat -i"],
+s:["Show summary statistics per protocol","A daily report: totals for TCP, UDP and so on.","netstat -s"],
+c:["Continuously refresh output, like a live monitor","A live scoreboard. Press Ctrl+C to stop it.","netstat -c"]};
+const info={Proto:"Protocol: tcp (connection-based) or udp (connectionless). tcp6 means TCP over IPv6.",
+"Recv-Q":"Data waiting in the receive queue for the program to read. 0 usually means nothing is piling up. (On LISTEN rows it counts waiting connections.)",
+"Send-Q":"On a connection, data sent but not yet confirmed by the other side. 0 means nothing is stuck.",
+"Local Address":"Your machine’s address:port. For a listening row, this is where the service waits.",
+"Foreign Address":"The other side’s address:port. 0.0.0.0:* or :::* means nobody specific yet: any address, any port.",
+State:"LISTEN: the port is open and waiting. ESTABLISHED: a connection is active. UDP has no connection, so the sample shows no state.",
+Destination:"Where the traffic wants to go. “default” means everywhere not listed elsewhere.",
+Gateway:"The next stop, usually your router. 0.0.0.0 means no gateway: deliver directly.",
+Genmask:"Says how much of the destination must match. 255.255.255.0 covers 192.168.1.0 to 192.168.1.255.",
+Flags:"U means the route is up. G means it goes through a gateway.",
+MSS:"Maximum segment size for this route. 0 means the normal default.",Window:"TCP window size for this route. 0 means the default.",irtt:"Initial round-trip time guess. 0 means the default.",
+Iface:"Network interface (the door) used. eth0 is a wired network card."};
+const vals={"0.0.0.0:22":"SSH (remote login), accepting connections on ANY of this machine’s IPv4 addresses.","127.0.0.1:3306":"MySQL database listening ONLY on localhost. Other computers cannot reach it.","0.0.0.0:80":"Port 80, the usual web (HTTP) port, open on all IPv4 addresses.",":::22":"SSH again, over IPv6. :: means all IPv6 addresses.","0.0.0.0:68":"UDP port 68, used by the DHCP client that gets your machine an IP address from the router.",
+"192.168.1.15:22":"Your machine’s SSH port, in use right now.","192.168.1.10:54322":"The computer that logged in to you by SSH. 54322 is its temporary port.","192.168.1.15:443":"Your side of the HTTPS connection in the PDF sample. (In real life, your side of an outgoing connection usually has a high temporary port.)","142.250.183.14:443":"A remote server on 443, the HTTPS port."};
+const data={
+listen:{cmd:"netstat -tuln",title:"Active Internet connections (only servers)",h:["Proto","Recv-Q","Send-Q","Local Address","Foreign Address","State"],r:[["tcp",0,0,"0.0.0.0:22","0.0.0.0:*","LISTEN"],["tcp",0,0,"127.0.0.1:3306","0.0.0.0:*","LISTEN"],["tcp",0,0,"0.0.0.0:80","0.0.0.0:*","LISTEN"],["tcp6",0,0,":::22",":::*","LISTEN"],["udp",0,0,"0.0.0.0:68","0.0.0.0:*",""]]},
+conn:{cmd:"netstat -tun",title:"Active Internet connections (w/o servers)",h:["Proto","Recv-Q","Send-Q","Local Address","Foreign Address","State"],r:[["tcp",0,0,"192.168.1.15:22","192.168.1.10:54322","ESTABLISHED"],["tcp",0,0,"192.168.1.15:443","142.250.183.14:443","ESTABLISHED"]]},
+route:{cmd:"netstat -r",title:"Kernel IP routing table",h:["Destination","Gateway","Genmask","Flags","MSS","Window","irtt","Iface"],r:[["default","192.168.1.1","0.0.0.0","UG",0,0,0,"eth0"],["192.168.1.0","0.0.0.0","255.255.255.0","U",0,0,0,"eth0"]]}};
+function term(k){const d=data[k],g=`style="grid-template-columns:repeat(${d.h.length},minmax(${d.h.length>6?"11ch,1fr":"8ch,auto"}))"`;
+const cols=d.h.length>6?g:'style="grid-template-columns:6ch 7ch 7ch 20ch 21ch 13ch"';
+const line=(r,head)=>`<div class="tr ${head?"hd":""}" ${cols}>${r.map((v,i)=>`<button data-c="${d.h[i]}" data-v="${head?"":v}" class="${/^tcp/.test(v)?"tcp":v==="udp"?"udp":v}">${v===""?"&nbsp;":v}</button>`).join("")}</div>`;
+return `<div class="term"><div>$ ${d.cmd}</div><div class="mu">${d.title}</div>${line(d.h,1)}${d.r.map(r=>line(r)).join("")}</div><div class="box say" aria-live="polite" id="x-${k}">Click any column name or value above.</div>`}
+function explain(b){document.querySelectorAll(".sel").forEach(e=>e.classList.remove("sel"));b.classList.add("sel");
+const c=b.dataset.c,v=b.dataset.v;$("#"+b.closest(".term").nextElementSibling.id).innerHTML=`<b class="m">${c}${v?": "+v:""}</b><br>${vals[v]?vals[v]+"<br>":""}${info[c]}`}
+const net=(a,b,id)=>`<div class="net"><div class="node">${a}</div><div class="wire" id="${id}"><span class="dot"></span></div><div class="node">${b}</div></div>`;
+function run(id,cls,color){const w=$("#"+id);w.className="wire";w.style.setProperty("--c",color||"var(--tcp)");void w.offsetWidth;w.className="wire "+cls}
+const views={
+overview:()=>`<h2>What is netstat?</h2><p><b>netstat</b> means network statistics. It shows your system’s network connections, listening ports, routing table and interface statistics. Think of it as a building’s reception register: which doors are open, who is visiting, and which way out to take.</p>
+<p>It is considered a “legacy” tool (replaced by <code>ss</code> and <code>ip</code> on many modern systems), but it is still widely used and understood.</p>
+<h3>Syntax</h3><pre>netstat [OPTION]</pre><div class="box">On newer distros you may need to install it first:<br><code>sudo apt install net-tools</code></div>
+<h3>What do you want to know?</h3><div class="row">${[["listening","Which ports are open?"],["active","Who is connected?"],["routing","Where does traffic go?"]].map(x=>`<button data-go="${x[0]}">${x[1]}</button>`).join("")}</div>
+<h3>All three commands together</h3><div class="scr"><table><tr><td><b>Command</b></td><td><b>Primary use</b></td><td><b>Common daily command</b></td></tr><tr><td>ping</td><td>Test basic connectivity and reachability</td><td><code>ping -c 4 google.com</code></td></tr><tr><td>curl</td><td>Fetch or send data over HTTP(S) and other protocols; test APIs and web services</td><td><code>curl -I https://example.com</code></td></tr><tr><td>netstat</td><td>View active connections and listening ports on your own machine</td><td><code>sudo netstat -tulnp</code></td></tr></table></div>`,
+options:()=>`<h2>Command options</h2><p>Pick an option.</p><div class="row">${Object.keys(opts).map(k=>`<button data-o="${k}">-${k}</button>`).join("")}</div><div class="box say" id="od" aria-live="polite"></div>`,
+listening:()=>`<h2>Listening ports</h2><p><code>-t</code> TCP, <code>-u</code> UDP, <code>-l</code> listening, <code>-n</code> numbers. This is the most common daily use. A port is like a numbered door on your computer.</p>
+<p>Choose a visitor, then knock on a door.</p><div class="row"><button class="on" data-who="out">Another computer</button><button data-who="in">A program on this machine</button></div>
+<div class="ports">${data.listen.r.map((r,i)=>`<button data-port="${i}" class="${r[0]=="udp"?"udp":"tcp"}"><i></i>${r[0]}<br>${r[3]}<br><span class="${r[5]}">${r[5]||"no state (UDP)"}</span></button>`).join("")}</div>
+${net("Visitor","This machine","lw")}<div class="box say" id="ld" aria-live="polite">Try port 3306 as “Another computer”.</div>${term("listen")}`,
+active:()=>`<h2>Active connections</h2><p><code>netstat -tun</code> leaves out <code>-l</code>, so you see who is actually connected, not who is just waiting. ESTABLISHED is like a phone call in progress.</p>
+<h3>Incoming SSH: someone is logged in to you</h3>${net("Client<br>192.168.1.10:54322","Your server<br>192.168.1.15:22","c1")}
+<h3>Outgoing HTTPS: you are talking to a remote server</h3>${net("Your machine<br>192.168.1.15:443","Remote server<br>142.250.183.14:443","c2")}
+<p class="ESTABLISHED">Simulated traffic, both connections ESTABLISHED.</p>${term("conn")}<p>The first line shows someone from 192.168.1.10 connected to your machine by SSH (port 22). The second shows your machine has an active HTTPS connection to a remote server.</p>`,
+routing:()=>`<h2>Routing table</h2><p><code>netstat -r</code> shows how your machine sends traffic, like choosing between walking to a neighbour or going through the city gate. Pick a destination.</p>
+<div class="row"><button data-ip="192.168.1.10">192.168.1.10 (neighbour)</button><button data-ip="142.250.183.14">142.250.183.14 (internet)</button></div>
+<div class="net"><div class="node">Your machine<br>192.168.1.15<br>eth0</div><div class="wire" id="r1"><span class="dot"></span></div><div class="node" id="gw">Gateway<br>192.168.1.1</div><div class="wire" id="r2"><span class="dot"></span></div><div class="node" id="dst">Destination</div></div>
+<div class="box say" id="rd" aria-live="polite">The default route sends all non-local traffic through gateway 192.168.1.1 via eth0.</div>${term("route")}`,
+builder:()=>`<h2>Command builder</h2><p>Switch options on and off.</p><div class="row">${Object.keys(opts).map(k=>`<button data-b="${k}" aria-pressed="false">-${k}</button>`).join("")}</div>
+<div class="row"><button data-set="tuln">Listening ports</button><button data-set="tun">Active connections</button><button data-set="tulnp">Daily check</button><button data-set="r">Routes</button></div><div id="bo" aria-live="polite"></div>`,
+explorer:()=>`<h2>Output explorer</h2><p>These are the PDF’s three sample outputs. Click any heading or value.</p>${term("listen")}${term("conn")}${term("route")}`};
+let who="out",sel=new Set("tuln"),timer;
+function opt(k){document.querySelectorAll("[data-o]").forEach(b=>b.classList.toggle("on",b.dataset.o==k));$("#od").innerHTML=`<b class="m">-${k}</b>: ${opts[k][0]}<br><span class="mu">Real-world picture: ${opts[k][1]}</span><pre>$ ${opts[k][2]}</pre>`}
+function build(){clearInterval(timer);document.querySelectorAll("[data-b]").forEach(b=>{const on=sel.has(b.dataset.b);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
+const f=[..."tulnpairsc"].filter(k=>sel.has(k)).join(""),p=sel.has("p"),cmd=(p?"sudo ":"")+"netstat"+(f?" -"+f:"");
+const special=[..."ris"].filter(k=>sel.has(k));let out="",note="";
+if(special.length){note=special.length>1?"-r, -i and -s are different reports. Use one at a time.":special[0]=="r"?"-r switches to the routing table.":"The PDF has no sample output for -"+special[0]+", so none is invented here.";
+if(special.join()=="r")out=data.route.r.map(r=>r.join("   ")).join("\n")}
+else{let rows=sel.has("a")?[...data.listen.r,...data.conn.r]:sel.has("l")?data.listen.r:data.conn.r;
+const t=sel.has("t"),u=sel.has("u");if(t||u)rows=rows.filter(r=>r[0]=="udp"?u:t);else note="Without -t or -u, real netstat also lists local UNIX sockets (not shown here). ";
+const nm=s=>sel.has("n")?s:s.replace(/:22$/,":ssh").replace(/:80$/,":http").replace(/:443$/,":https").replace(/:3306$/,":mysql").replace(/:68$/,":bootpc").replace(/^127\.0\.0\.1/,"localhost");
+const pid={22:"811/sshd",3306:"930/mysqld",80:"1024/nginx",68:"640/dhclient",443:"2210/app"};
+out=rows.map(r=>[r[0],nm(r[3]),nm(r[4]),r[5],p?pid[r[3].split(":").pop()]:""].join("   ")).join("\n")||"(no matching sample rows)";
+if(!sel.has("n"))note+="Without -n, ports and some addresses are shown as names. ";if(p)note+="PIDs and program names are made up for this demo."}
+$("#bo").innerHTML=`<pre style="font-size:1.1rem">$ ${cmd}</pre><ul>${[...f].map(k=>`<li><code>-${k}</code> ${opts[k][0]}</li>`).join("")}</ul><p class="udp">${note}</p><p class="mu">Simulated preview (simplified columns)</p><pre id="pv"></pre>`;
+$("#pv").textContent=out||"(no preview)";
+if(sel.has("c")){let n=0;timer=setInterval(()=>{const e=$("#pv");if(e)e.textContent=out+`\n… simulated refresh #${++n} (stop: turn -c off)`},1000)}}
+function show(){clearInterval(timer);const k=views[location.hash.slice(1)]?location.hash.slice(1):"overview";who="out";
+$("#nav").innerHTML=Object.entries(tabs).map(([id,n])=>`<button data-go="${id}" class="${id==k?"on":""}">${n}</button>`).join("");$("#main").innerHTML=views[k]();
+if(k=="options")opt("t");if(k=="builder")build();if(k=="active"){run("c1","both","var(--est)");run("c2","both","var(--est)")}}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+if(d.go){location.hash=d.go}else if(d.c)explain(b);else if(d.o)opt(d.o);
+else if(d.b){sel.has(d.b)?sel.delete(d.b):sel.add(d.b);build()}else if(d.set){sel=new Set(d.set);build()}
+else if(d.who){who=d.who;document.querySelectorAll("[data-who]").forEach(x=>x.classList.toggle("on",x==b))}
+else if(d.port){const r=data.listen.r[d.port],blocked=who=="out"&&r[3].startsWith("127.");run("lw",blocked?"stop":"go",r[0]=="udp"?"var(--udp)":"var(--tcp)");
+$("#ld").innerHTML=`<b class="${blocked?"":"LISTEN"}">${blocked?"Cannot reach it.":"The request reaches the port."}</b> ${vals[r[3]]}<p class="mu">Simulated. A real firewall could also block traffic.</p>`}
+else if(d.ip){const far=!d.ip.startsWith("192.168.1.");$("#dst").innerHTML="Destination<br>"+d.ip;$("#gw").style.opacity=far?1:.35;
+run("r1","go");$("#r2").className="wire";setTimeout(()=>{if($("#r2"))run("r2","go")},1600);
+$("#rd").innerHTML=far?`<b>Default route (UG).</b> ${d.ip} is not local, so the packet goes out eth0 to gateway 192.168.1.1, which forwards it on.`:`<b>Local route (U).</b> ${d.ip} is inside 192.168.1.0/255.255.255.0, so it is delivered directly over eth0. The gateway is skipped (the dot only passes its position).`}});
+addEventListener("hashchange",show);show();
+</script></body></html>
 
